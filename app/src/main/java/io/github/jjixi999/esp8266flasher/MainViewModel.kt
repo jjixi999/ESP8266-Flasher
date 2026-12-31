@@ -147,10 +147,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val cfg = _settings.value
                     loader.connect(cfg.autoReset)
                     val mac = loader.readMac()
+                    loader.runStub(loadStub())
                     val size = loader.flashSize()
                     _ui.update { it.copy(device = DeviceDetails(mac, size)) }
                     log("MAC $mac, flash ${size?.let { "${it / 1024} KB" } ?: "size unknown"}")
-                    loader.runStub(loadStub())
                     loader.changeBaud(cfg.flashBaud)
                     size?.let { loader.setFlashParams(it) }
                     writing = true

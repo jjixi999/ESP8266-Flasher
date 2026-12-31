@@ -187,9 +187,12 @@ class EspLoader(
         }
         upload(stub.textStart, stub.text)
         upload(stub.dataStart, stub.data)
-        command(0x06, le32(0) + le32(stub.entry))
-        val hello = readFrame(3000)
-        if (hello == null || String(hello) != "OHAI") throw FlashException("Flasher stub did not start")
+        val end = le32(0) + le32(stub.entry)
+        sendFrame(byteArrayOf(0, 0x06) + le16(end.size) + le32(0) + end)
+        // The greeting can arrive with or without a MEM_END reply in front of it.
+        do {
+            val frame = readFrame(3000) ?: throw FlashException("Flasher stub did not start")
+        } while (String(frame) != "OHAI")
         stubRunning = true
         log("Flasher stub running")
     }

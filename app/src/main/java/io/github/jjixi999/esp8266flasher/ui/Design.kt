@@ -10,7 +10,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
@@ -46,7 +45,7 @@ fun FlasherTheme(content: @Composable () -> Unit) {
             primary = Accent, secondary = Blue, error = Red, background = Black,
             surface = Color(0xFF120B22), onBackground = Silver, onSurface = Silver, onPrimary = Color.White,
         ),
-        content = content,
+        content = { CompositionLocalProvider(LocalContentColor provides Silver, content = content) },
     )
 }
 
@@ -89,7 +88,7 @@ fun Modifier.neon(active: Boolean = false, color: Color = Accent, cut: Int = 14)
         start = Offset(t * 1600f - 500f, 0f), end = Offset(t * 1600f, 300f), tileMode = TileMode.Mirror,
     )
     return this.background(Panel, shape)
-        .drawBehind { if (active) drawRect(color.copy(alpha = 0.16f)) }
+        .background(if (active) color.copy(alpha = 0.16f) else Color.Transparent, shape)
         .border(if (active) 2.dp else 1.2.dp, brush, shape)
 }
 

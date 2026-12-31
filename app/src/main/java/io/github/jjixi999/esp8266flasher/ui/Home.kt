@@ -42,8 +42,8 @@ class OpenFirmware(private val folder: String) : ActivityResultContracts.OpenDoc
 
 @Composable
 fun Header(onSettings: () -> Unit, onInfo: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(150.dp)) {
-        Mascot(Modifier.align(Alignment.BottomEnd).size(140.dp))
+    Box(Modifier.fillMaxWidth().height(178.dp)) {
+        Mascot(Modifier.align(Alignment.BottomEnd).size(130.dp))
         Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
             Logo(Modifier.size(70.dp))
             Column(Modifier.padding(start = 8.dp)) {
