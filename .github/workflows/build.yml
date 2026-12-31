@@ -37,6 +37,13 @@ jobs:
           script: bash scripts/smoke.sh
       - uses: actions/upload-artifact@v4
         with: { name: screenshots, path: shots }
+      - name: Save screenshots to the repository
+        run: |
+          mkdir -p docs/screenshots && cp shots/*.png docs/screenshots/
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add docs/screenshots
+          git diff --cached --quiet || { git commit -qm "Update emulator screenshots [skip ci]" && git push -q; }
   release:
     needs: emulator
     runs-on: ubuntu-latest
