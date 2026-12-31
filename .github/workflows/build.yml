@@ -11,10 +11,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
       - name: Fetch flasher stub
-        run: |
-          mkdir -p app/src/main/assets/stub
-          curl -fL -o app/src/main/assets/stub/esp8266.json https://raw.githubusercontent.com/espressif/esptool/v4.8.1/esptool/targets/stub_flasher/2/esp8266.json
-          python3 -c "import json;d=json.load(open('app/src/main/assets/stub/esp8266.json'));assert all(k in d for k in ('entry','text','text_start','data','data_start'))"
+        run: python3 -m pip install -q "esptool>=5,<6" && bash scripts/fetch-stub.sh
       - run: gradle --no-daemon testDebugUnitTest assembleDebug
       - run: |
           mkdir out

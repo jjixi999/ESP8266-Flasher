@@ -17,4 +17,4 @@ Download the APK from [Releases](../../releases). Docs: [hardware](docs/HARDWARE
 Device sends `@T key=value ...` and `@CFG key=value ...`; app sends `get` and `set <key> <value>`.
 
 ## Licence
-MIT. Bundled at build time: Espressif esptool flasher stub v2 (Apache-2.0 OR MIT). Dependency: usb-serial-for-android (MIT).
+MIT. Bundled at build time: Espressif esp-flasher-stub (via esptool 5) (Apache-2.0 OR MIT). Dependency: usb-serial-for-android (MIT).

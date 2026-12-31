@@ -7,8 +7,8 @@ Download `ESP8266-Flasher-debug.apk` from Releases, open it and allow installs f
 Requires JDK 17, Android SDK 34, Gradle 8.9 (or open in Android Studio).
 The flasher stub is not committed. Fetch it first:
 
-    mkdir -p app/src/main/assets/stub
-    curl -fL -o app/src/main/assets/stub/esp8266.json https://raw.githubusercontent.com/espressif/esptool/v4.8.1/esptool/targets/stub_flasher/2/esp8266.json
+    pip install "esptool>=5,<6"
+    sh scripts/fetch-stub.sh
     gradle testDebugUnitTest assembleDebug
 
 Output: `app/build/outputs/apk/debug/app-debug.apk`
