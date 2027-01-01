@@ -9,7 +9,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CutCornerShape
@@ -31,6 +30,7 @@ class MainActivity : ComponentActivity() {
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
         val initial = intent.getStringExtra("screen") ?: "home"
+        val fresh = savedInstanceState == null && intent.getStringExtra("screen") == null
         setContent {
             val settings by vm.settings.collectAsState()
             val ui by vm.ui.collectAsState()
@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
                 if (ui.busy || ui.monitoring) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
-            CompositionLocalProvider(LocalSettings provides settings) { FlasherTheme { App(vm, initial) } }
+            CompositionLocalProvider(LocalSettings provides settings) { FlasherTheme { App(vm, initial, fresh) } }
         }
     }
 
@@ -49,14 +49,15 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun App(vm: MainViewModel, initial: String) {
+private fun App(vm: MainViewModel, initial: String, fresh: Boolean) {
+    val settings = LocalSettings.current
+    var intro by rememberSaveable { mutableStateOf(fresh && settings.intro && !settings.reducedMotion) }
+    var booted by rememberSaveable { mutableStateOf(false) }
     var screen by rememberSaveable { mutableStateOf(initial) }
     val wide = LocalConfiguration.current.screenWidthDp >= 700
-    val t by loop(9000)
-    val accent = Accent
     BackHandler(screen != "home") { screen = "home" }
     Box(Modifier.fillMaxSize().background(Black)) {
-        Canvas(Modifier.fillMaxSize()) { circuit(t, accent) }
+        LivingBackground()
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 Box(Modifier.widthIn(max = 1100.dp)) {
@@ -66,7 +67,7 @@ private fun App(vm: MainViewModel, initial: String) {
                             "firmware" -> FirmwareScreen(vm)
                             "about" -> AboutScreen()
                             "settings" -> SettingsScreen(vm, { screen = "home" }, { screen = "about" })
-                            else -> HomeScreen(vm, wide, { screen = "settings" }, { screen = "about" }, { screen = "usb" })
+                            else -> HomeScreen(vm, wide, intro, booted, { booted = true }, { screen = "settings" }, { screen = "about" }, { screen = "usb" })
                         }
                     }
                 }
@@ -87,5 +88,6 @@ private fun App(vm: MainViewModel, initial: String) {
                     }
             }
         }
+        if (intro) Intro { intro = false }
     }
 }

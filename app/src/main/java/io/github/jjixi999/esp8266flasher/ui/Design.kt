@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -78,18 +79,31 @@ fun DrawScope.circuit(phase: Float, color: Color) {
     }
 }
 
+/** Angular panel with a spark of energy travelling around its border. */
 @Composable
 fun Modifier.neon(active: Boolean = false, color: Color = Accent, cut: Int = 14): Modifier {
-    val t by loop(3200)
+    val t = loop(if (active) 2200 else 5200)
     val shape = CutCornerShape(cut.dp)
-    val brush = if (active) Brush.sweepGradient(listOf(color, Magenta, Blue, color))
-    else Brush.linearGradient(
-        listOf(color.copy(.35f), color, color.copy(.35f)),
-        start = Offset(t * 1600f - 500f, 0f), end = Offset(t * 1600f, 300f), tileMode = TileMode.Mirror,
-    )
-    return this.background(Panel, shape)
-        .background(if (active) color.copy(alpha = 0.16f) else Color.Transparent, shape)
-        .border(if (active) 2.dp else 1.2.dp, brush, shape)
+    return this
+        .background(Panel, shape)
+        .background(if (active) color.copy(alpha = 0.18f) else Color.Transparent, shape)
+        .drawWithCache {
+            val outline = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+            val measure = PathMeasure().apply { setPath(outline, true) }
+            val spark = Path()
+            onDrawWithContent {
+                drawContent()
+                drawPath(outline, color.copy(alpha = 0.22f), style = Stroke((if (active) 7 else 4).dp.toPx()))
+                drawPath(outline, color.copy(alpha = if (active) 1f else 0.65f), style = Stroke((if (active) 2f else 1.2f).dp.toPx()))
+                val length = measure.length
+                val run = length * 0.16f
+                val from = t.value * length
+                spark.reset()
+                measure.getSegment(from, minOf(length, from + run), spark, true)
+                if (from + run > length) measure.getSegment(0f, from + run - length, spark, true)
+                drawPath(spark, if (active) Color.White else Magenta, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+            }
+        }
 }
 
 @Composable

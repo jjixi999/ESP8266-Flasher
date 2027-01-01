@@ -71,7 +71,7 @@ fun UsbScreen(vm: MainViewModel, onBack: () -> Unit) {
 fun FirmwareScreen(vm: MainViewModel) {
     val ui by vm.ui.collectAsState()
     val usb by vm.usb.info.collectAsState()
-    val ready = usb.state == UsbState.CONNECTED && !ui.busy && !ui.monitoring
+    val ready = usb.state == UsbState.CONNECTED && !ui.locked && !ui.monitoring
     val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) {
         val b = vm.ui.value.backup
         if (it != null && b != null) vm.write(it, b.bytes)
@@ -232,6 +232,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onAbout: () -> Unit) {
             Toggle("Reduced motion", s.reducedMotion) { vm.update(s.copy(reducedMotion = it)) }
             Toggle("Haptic feedback", s.haptics) { vm.update(s.copy(haptics = it)) }
             Toggle("Sound effects", s.sound) { vm.update(s.copy(sound = it)) }
+            Toggle("Startup sequence", s.intro) { vm.update(s.copy(intro = it)) }
         }
         NeonPanel("Theme") { Choice("Accent", listOf(0, 1, 2), s.accent, { listOf("Purple", "Blue", "Red")[it] }) { vm.update(s.copy(accent = it)) } }
         NeonPanel("Logs") {
@@ -239,6 +240,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onAbout: () -> Unit) {
             Choice("Lines kept", listOf(200, 500, 2000), s.maxLogLines, { "$it" }) { vm.update(s.copy(maxLogLines = it)) }
         }
         NeonPanel("Connection") {
+            Toggle("Detect ESP8266 on connect (restarts the board)", s.autoDetect) { vm.update(s.copy(autoDetect = it)) }
             Toggle("Automatic reset (DTR/RTS)", s.autoReset) { vm.update(s.copy(autoReset = it)) }
             Choice("Flashing baud", listOf(115200, 230400, 460800), s.flashBaud, { "$it" }) { vm.update(s.copy(flashBaud = it)) }
             Choice("Monitor baud", listOf(9600, 74880, 115200), s.monitorBaud, { "$it" }) { vm.update(s.copy(monitorBaud = it)) }
@@ -270,7 +272,7 @@ fun AboutScreen() {
             Text(
                 "This app: MIT.\nusb-serial-for-android: MIT, © Google Inc., Mike Wakerly and contributors.\n" +
                     "Espressif flasher stub: Apache-2.0 or MIT, © Espressif Systems.\nAndroidX, Jetpack Compose, Kotlin: Apache-2.0.\n" +
-                    "Artwork: original vector art made for this project.", fontSize = 13.sp)
+                    "Robot and logo artwork: supplied by the project owner.\nThe Android robot is reproduced from work created and shared by Google and used according to terms in the Creative Commons 3.0 Attribution Licence.", fontSize = 13.sp)
         }
     }
 }

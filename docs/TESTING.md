@@ -9,6 +9,7 @@
 USB permission, attach and detach, auto-reset, stub upload, flashing, erase, verify, backup, serial monitor, telemetry, configuration, battery use.
 
 ## Manual checklist
+0. Plug in: the board restarts once and "ESP8266 detected" appears. Unplug during a flash: "Connection lost" appears.
 1. Plug in the board; grant permission.
 2. Create and export a backup.
 3. Flash a known .bin with Write + Verify; confirm the board boots.

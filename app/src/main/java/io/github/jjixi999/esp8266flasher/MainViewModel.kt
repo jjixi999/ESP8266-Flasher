@@ -13,6 +13,7 @@ import io.github.jjixi999.esp8266flasher.core.*
 import io.github.jjixi999.esp8266flasher.data.Settings
 import io.github.jjixi999.esp8266flasher.data.SettingsStore
 import io.github.jjixi999.esp8266flasher.usb.UsbRepo
+import io.github.jjixi999.esp8266flasher.usb.UsbState
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import org.json.JSONObject
@@ -27,8 +28,9 @@ data class LogLine(val time: Long, val level: Level, val text: String) {
     fun format(stamp: Boolean) = (if (stamp) SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(time)) + " " else "") + text
 }
 enum class Outcome { NONE, RUNNING, SUCCESS, FAILED, CANCELLED }
+enum class Op { FLASH, FLASH_VERIFY, ERASE, BACKUP }
 data class Progress(
-    val outcome: Outcome = Outcome.NONE, val operation: String = "Idle",
+    val outcome: Outcome = Outcome.NONE, val operation: String = "Idle", val kind: Op? = null,
     val done: Long = 0, val total: Long = 0, val started: Long = 0, val elapsed: Long = 0,
 ) {
     val fraction get() = if (total > 0) done.toFloat() / total else 0f
@@ -43,12 +45,21 @@ data class UiState(
     val mode: Mode = Mode.NORMAL,
     val progress: Progress = Progress(),
     val busy: Boolean = false,
+    /** Short energy build-up between confirmation and the real start. */
+    val arming: Boolean = false,
+    val loading: Boolean = false,
+    val fileSize: Int = 0,
+    val detecting: Boolean = false,
+    val detectError: String? = null,
+    val lost: Boolean = false,
     val device: DeviceDetails? = null,
     val backup: Backup? = null,
     val monitoring: Boolean = false,
     val config: Map<String, String> = emptyMap(),
     val profiles: Map<String, Map<String, String>> = emptyMap(),
-)
+) {
+    val locked get() = busy || arming || detecting
+}
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SettingsStore(app)
@@ -61,14 +72,86 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _settings = MutableStateFlow(store.load())
     val settings: StateFlow<Settings> = _settings
 
-    val usb = UsbRepo(app) { log(it) }
+    val usb = UsbRepo(app, { log(it) }) { onAdapterLost() }
 
     @Volatile private var cancel = false
+    @Volatile private var lostLink = false
+    private var armJob: Job? = null
+    private var probedId: Int? = null
     private var job: Job? = null
     private var monitorJob: Job? = null
     private val outgoing = java.util.concurrent.ConcurrentLinkedQueue<String>()
 
-    init { log("Ready. Connect an ESP8266 board with a USB OTG cable.") }
+    init {
+        log("Ready. Connect an ESP8266 board with a USB OTG cable.")
+        viewModelScope.launch {
+            usb.info.collect { info ->
+                if (info.state == UsbState.DISCONNECTED) probedId = null
+                if (info.state == UsbState.CONNECTED && info.deviceId != probedId && _settings.value.autoDetect) detect()
+            }
+        }
+    }
+
+    private fun onAdapterLost() {
+        lostLink = true
+        cancel = true
+        armJob?.cancel()
+        probedId = null
+        if (_ui.value.monitoring) stopMonitor()
+        _ui.update { it.copy(lost = true, arming = false, device = null, detectError = null) }
+        log("Connection lost: USB adapter removed", Level.ERROR)
+        viewModelScope.launch { delay(5000); _ui.update { it.copy(lost = false) } }
+    }
+
+    /** Asks the chip to identify itself. This reboots the board, so it never runs alongside anything else. */
+    fun detect() {
+        val info = usb.info.value
+        if (info.state != UsbState.CONNECTED || _ui.value.locked || _ui.value.monitoring) return
+        probedId = info.deviceId
+        cancel = false
+        lostLink = false
+        _ui.update { it.copy(detecting = true, device = null, detectError = null, lost = false) }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                usb.open().use { link ->
+                    val loader = EspLoader(link, { log(it) }, { cancel })
+                    loader.connect(_settings.value.autoReset, attempts = 3)
+                    val mac = loader.readMac()
+                    loader.hardReset()
+                    _ui.update { it.copy(device = DeviceDetails(mac, null)) }
+                    log("ESP8266 detected, MAC $mac", Level.OK)
+                }
+            } catch (e: Exception) {
+                if (!lostLink) {
+                    _ui.update { it.copy(detectError = "No ESP8266 answered") }
+                    log("Detection failed: ${e.message}", Level.WARN)
+                }
+            } finally {
+                _ui.update { it.copy(detecting = false) }
+            }
+        }
+    }
+
+    fun tick() {
+        if (!_settings.value.sound) return
+        runCatching {
+            val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 50)
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 60)
+            viewModelScope.launch { delay(200); tone.release() }
+        }
+    }
+
+    fun arm() {
+        val s = _ui.value
+        if (blocker(s, usb.info.value.state == UsbState.CONNECTED) != null) return
+        tick()
+        _ui.update { it.copy(arming = true, progress = Progress()) }
+        armJob = viewModelScope.launch {
+            delay(if (_settings.value.reducedMotion) 0L else 1000L)
+            _ui.update { it.copy(arming = false) }
+            start()
+        }
+    }
 
     fun log(text: String, level: Level = Level.INFO) =
         _logs.update { (it + LogLine(System.currentTimeMillis(), level, text)).takeLast(_settings.value.maxLogLines) }
@@ -79,7 +162,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setMode(m: Mode) = _ui.update { it.copy(mode = m) }
 
     fun loadFirmware(uri: Uri) = viewModelScope.launch {
-        if (_ui.value.busy) return@launch
+        if (_ui.value.busy || _ui.value.arming) return@launch
+        _ui.update { it.copy(loading = true, progress = Progress()) }
+        var size = 0
         try {
             val pkg = withContext(Dispatchers.IO) {
                 val resolver = getApplication<Application>().contentResolver
@@ -96,14 +181,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         require(out.size() <= FirmwareReader.MAX_FILE) { "File is larger than 16 MB" }
                     }
                 } ?: throw IllegalArgumentException("Could not open the file")
+                size = out.size()
                 FirmwareReader.read(name, out.toByteArray())
             }
-            _ui.update { it.copy(firmware = pkg, firmwareError = null) }
+            _ui.update { it.copy(firmware = pkg, firmwareError = null, fileSize = size, loading = false) }
             log("Loaded ${pkg.name} (${pkg.source}, ${pkg.parts.size} file(s))")
             pkg.warnings.forEach { log(it, Level.WARN) }
         } catch (e: Exception) {
             val msg = e.message ?: "Could not read the package"
-            _ui.update { it.copy(firmware = null, firmwareError = msg) }
+            _ui.update { it.copy(firmware = null, firmwareError = msg, loading = false) }
             log(msg, Level.ERROR)
         }
     }
@@ -116,6 +202,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Why START is disabled, or null when the operation may begin. */
     fun blocker(s: UiState, connected: Boolean): String? = when {
         s.busy -> "An operation is already running"
+        s.detecting -> "Detecting the chip"
         s.monitoring -> "Stop the serial monitor first"
         !connected -> "Connect a supported USB serial adapter and grant permission"
         s.mode == Mode.ERASE -> null
@@ -134,10 +221,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Connects, verifies the chip, starts the stub, runs [body], then reboots the board. */
-    private fun operation(name: String, body: suspend CoroutineScope.(EspLoader, Int?) -> Unit) {
-        if (_ui.value.busy || _ui.value.monitoring) return
+    private fun operation(name: String, kind: Op, body: suspend CoroutineScope.(EspLoader, Int?) -> Unit) {
+        if (_ui.value.locked || _ui.value.monitoring) return
         cancel = false
-        _ui.update { it.copy(busy = true, progress = Progress(Outcome.RUNNING, "Connecting", started = System.currentTimeMillis())) }
+        lostLink = false
+        _ui.update { it.copy(busy = true, lost = false, progress = Progress(Outcome.RUNNING, "Connecting", kind, started = System.currentTimeMillis())) }
         job = viewModelScope.launch(Dispatchers.IO) {
             var outcome = Outcome.FAILED
             var writing = false
@@ -160,8 +248,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 outcome = Outcome.SUCCESS
                 log("$name completed and confirmed by the device", Level.OK)
             } catch (e: CancelledException) {
-                outcome = Outcome.CANCELLED
-                log("$name cancelled" + if (writing) ". Flash may be incomplete: flash again before use." else "", Level.WARN)
+                if (lostLink) log("$name stopped: connection lost. Flash may be incomplete.", Level.ERROR)
+                else {
+                    outcome = Outcome.CANCELLED
+                    log("$name cancelled" + if (writing) ". Flash may be incomplete: flash again before use." else "", Level.WARN)
+                }
             } catch (e: Exception) {
                 log("$name failed: ${e.message}", Level.ERROR)
             } finally {
@@ -176,7 +267,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val s = _ui.value
         if (blocker(s, usb.info.value.permission && usb.info.value.driver != null) != null) return
         if (s.mode == Mode.ERASE) {
-            operation("Erase") { loader, _ ->
+            operation("Erase", Op.ERASE) { loader, _ ->
                 progress { it.copy(operation = "Erasing entire flash") }
                 loader.eraseFlash()
                 progress { it.copy(done = 1, total = 1) }
@@ -184,7 +275,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val parts = s.firmware!!.selected.sortedBy { it.offset }
-        operation(s.mode.label) { loader, size ->
+        operation(s.mode.label, if (s.mode == Mode.VERIFY) Op.FLASH_VERIFY else Op.FLASH) { loader, size ->
             FirmwareReader.validate(parts, (size ?: _settings.value.fallbackFlashSize).toLong())?.let { throw FlashException(it) }
             val total = parts.sumOf { it.data.size.toLong() }
             var base = 0L
@@ -202,14 +293,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun backup() = operation("Backup") { loader, size ->
+    fun backup() = operation("Backup", Op.BACKUP) { loader, size ->
         val n = size ?: _settings.value.fallbackFlashSize
         progress { it.copy(operation = "Reading flash", total = n.toLong()) }
         val bytes = loader.readFlash(0, n) { read -> progress { it.copy(done = read.toLong()) } }
         _ui.update { it.copy(backup = Backup(bytes, EspLoader.md5(bytes), EspLoader.sha256(bytes), System.currentTimeMillis())) }
     }
 
-    fun cancelOperation() { cancel = true; log("Cancel requested", Level.WARN) }
+    fun cancelOperation() {
+        if (_ui.value.arming) {
+            armJob?.cancel()
+            _ui.update { it.copy(arming = false) }
+            log("Cancelled before start", Level.WARN)
+        } else { cancel = true; log("Cancel requested", Level.WARN) }
+    }
 
     fun write(uri: Uri, bytes: ByteArray) = viewModelScope.launch(Dispatchers.IO) {
         try {
@@ -220,7 +317,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- serial monitor, telemetry, configuration ----
     fun startMonitor() {
-        if (_ui.value.busy || _ui.value.monitoring) return
+        if (_ui.value.locked || _ui.value.monitoring) return
         _ui.update { it.copy(monitoring = true, config = emptyMap()) }
         _samples.value = emptyList()
         outgoing.clear()

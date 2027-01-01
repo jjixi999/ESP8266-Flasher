@@ -16,6 +16,8 @@ data class Settings(
     val monitorBaud: Int = 115200,
     val autoReset: Boolean = true,
     val fallbackFlashSize: Int = 4 * 1024 * 1024,
+    val autoDetect: Boolean = true,
+    val intro: Boolean = true,
 )
 
 class SettingsStore(context: Context) {
@@ -29,6 +31,7 @@ class SettingsStore(context: Context) {
             p.getBoolean("timestamps", d.timestamps), p.getInt("maxLogLines", d.maxLogLines),
             p.getString("folder", "") ?: "", p.getInt("flashBaud", d.flashBaud), p.getInt("monitorBaud", d.monitorBaud),
             p.getBoolean("autoReset", d.autoReset), p.getInt("flashSize", d.fallbackFlashSize),
+            p.getBoolean("autoDetect", d.autoDetect), p.getBoolean("intro", d.intro),
         )
     }
 
@@ -37,6 +40,7 @@ class SettingsStore(context: Context) {
         .putBoolean("haptics", s.haptics).putBoolean("sound", s.sound).putInt("accent", s.accent)
         .putBoolean("timestamps", s.timestamps).putInt("maxLogLines", s.maxLogLines)
         .putString("folder", s.folder).putInt("flashBaud", s.flashBaud).putInt("monitorBaud", s.monitorBaud)
+        .putBoolean("autoDetect", s.autoDetect).putBoolean("intro", s.intro)
         .putBoolean("autoReset", s.autoReset).putInt("flashSize", s.fallbackFlashSize)
         .apply()
 

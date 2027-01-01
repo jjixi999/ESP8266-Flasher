@@ -49,7 +49,11 @@ class SerialLink(private val port: UsbSerialPort) : Link, AutoCloseable {
     override fun close() { runCatching { port.close() } }
 }
 
-class UsbRepo(private val context: Context, private val onLog: (String) -> Unit) {
+class UsbRepo(
+    private val context: Context,
+    private val onLog: (String) -> Unit,
+    private val onLost: () -> Unit,
+) {
     private val manager = context.getSystemService(Context.USB_SERVICE) as UsbManager
     private val action = context.packageName + ".USB_PERMISSION"
     private val _info = MutableStateFlow(UsbInfo())
@@ -59,7 +63,14 @@ class UsbRepo(private val context: Context, private val onLog: (String) -> Unit)
         override fun onReceive(c: Context, intent: Intent) {
             when (intent.action) {
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> { onLog("USB device attached"); refresh() }
-                UsbManager.ACTION_USB_DEVICE_DETACHED -> { onLog("USB device removed"); refresh() }
+                UsbManager.ACTION_USB_DEVICE_DETACHED -> {
+                    @Suppress("DEPRECATION")
+                    val gone = intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
+                    val active = _info.value.driver != null && gone?.deviceId == _info.value.deviceId
+                    onLog("USB device removed")
+                    refresh()
+                    if (active) onLost()
+                }
                 action -> {
                     refresh()
                     if (!intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false) && _info.value.name != null) {
