@@ -115,9 +115,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 usb.open().use { link ->
                     val loader = EspLoader(link, { log(it) }, { cancel })
-                    loader.connect(_settings.value.autoReset, attempts = 3)
-                    val mac = loader.readMac()
-                    loader.hardReset()
+                    // restart the board afterwards even when detection fails, so it is not left in the bootloader
+                    val mac = try {
+                        loader.connect(_settings.value.autoReset, attempts = 3)
+                        loader.readMac()
+                    } finally {
+                        runCatching { loader.hardReset() }
+                    }
                     _ui.update { it.copy(device = DeviceDetails(mac, null)) }
                     log("ESP8266 detected, MAC $mac", Level.OK)
                 }

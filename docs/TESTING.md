@@ -3,7 +3,9 @@
 ## Automated (each CI run)
 - Unit tests: protocol write, verify, erase, read, cancel, wrong-chip rejection (against a software fake), ZIP and manifest parsing, unsafe paths, telemetry parsing
 - Debug APK build
-- Android emulator: install, launch, open Home, Firmware, About, Settings and USB screens without a crash (screenshots attached to the release)
+- Android emulator with animations on: install and launch; four held frames of the startup sequence plus one live run; Home, Firmware, About, Settings and USB screens; landscape; loading a .bin through the system file picker (reported as a warning if the picker cannot be driven). Screenshots are in docs/screenshots.
+
+Not seen in any test: the connected, detecting, connection-lost, flashing, success and failure animations, which all need a real board.
 
 ## Not tested: needs a physical phone and ESP8266
 USB permission, attach and detach, auto-reset, stub upload, flashing, erase, verify, backup, serial monitor, telemetry, configuration, battery use.

@@ -140,7 +140,10 @@ private fun UsbPanel(vm: MainViewModel, onOpen: () -> Unit) {
                     for (i in 0 until 2) { val r = (v + i * 0.5f) % 1f; drawCircle(ring.copy(alpha = 0.5f * (1 - r)), size.minDimension * (0.25f + 0.25f * r), style = stroke) }
                 }
             }
-            if (ui.detecting) GlyphIcon(Glyph.CHIP, Color.White, Modifier.size(38.dp))
+            if (ui.detecting) GlyphIcon(Glyph.CHIP, Color.White, Modifier.size(38.dp).graphicsLayer {
+                val beat = 0.8f + 0.2f * kotlin.math.abs(1 - 2 * ((t.value * 3) % 1f))
+                scaleX = beat; scaleY = beat
+            })
             else GlyphIcon(Glyph.USB, ring, Modifier.size(38.dp).graphicsLayer { alpha = if (connected) 1f else 0.55f + 0.45f * kotlin.math.abs(1 - 2 * t.value) })
         }
         Column(Modifier.padding(start = 14.dp).weight(1f)) {
