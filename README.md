@@ -7,7 +7,7 @@ Android app (Kotlin, Jetpack Compose) that flashes ESP8266 boards over USB OTG.
 Download the APK from [Releases](../../releases). Docs: [hardware](docs/HARDWARE.md), [install and build](docs/BUILD.md), [testing](docs/TESTING.md).
 
 ## Screenshots (Android emulator, no board attached)
-<img src="docs/screenshots/intro.png" width="200"> <img src="docs/screenshots/home.png" width="200"> <img src="docs/screenshots/firmware.png" width="200"> <img src="docs/screenshots/usb.png" width="200"> <img src="docs/screenshots/settings.png" width="200">
+<img src="docs/screenshots/intro-4.png" width="200"> <img src="docs/screenshots/home.png" width="200"> <img src="docs/screenshots/firmware.png" width="200"> <img src="docs/screenshots/usb.png" width="200"> <img src="docs/screenshots/settings.png" width="200">
 
 ## Features
 - Animated sci-fi interface with a startup sequence, reduced-motion mode and tilt parallax

@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -59,15 +60,17 @@ class OpenFirmware(private val folder: String) : ActivityResultContracts.OpenDoc
 
 @Composable
 fun Header(vm: MainViewModel, onSettings: () -> Unit, onInfo: () -> Unit) {
+    val screenHeight = LocalConfiguration.current.screenHeightDp
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val art = if (maxWidth * 0.78f < 420.dp) maxWidth * 0.78f else 420.dp
+        // never wider than the layout allows, never taller than about a third of the screen
+        val art = minOf(maxWidth * 0.70f, 420.dp, (screenHeight * 0.36f).dp * (594f / 359f))
         Box(Modifier.fillMaxWidth().height(art * (359f / 594f) + 8.dp)) {
             Mascot(vm, Modifier.align(Alignment.BottomEnd).width(art).aspectRatio(594f / 359f))
             Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
-                Logo(Modifier.size(78.dp))
+                Logo(Modifier.size(66.dp))
                 Column(Modifier.padding(start = 4.dp)) {
-                    Title("ESP8266", listOf(Color.White, Color(0xFF8F8AAE), Color.White), 30)
-                    Title("FLASHER", listOf(Magenta, Color(0xFF6A0DD1), Magenta), 32)
+                    Title("ESP8266", listOf(Color.White, Color(0xFF8F8AAE), Color.White), 27)
+                    Title("FLASHER", listOf(Magenta, Color(0xFF8A1BE8), Magenta), 29)
                     Text("Flash • Program • Unlock", color = Silver, fontSize = 12.sp, fontStyle = FontStyle.Italic)
                 }
             }

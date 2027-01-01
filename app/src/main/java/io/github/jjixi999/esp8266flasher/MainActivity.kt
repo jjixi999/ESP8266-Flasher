@@ -31,6 +31,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(bars, bars)
         val initial = intent.getStringExtra("screen") ?: "home"
         val fresh = savedInstanceState == null && intent.getStringExtra("screen") == null
+        // screenshot tooling only: hold the startup sequence at one moment
+        val freeze = intent.getFloatExtra("intro_at", -1f).takeIf { it in 0f..1f }
         setContent {
             val settings by vm.settings.collectAsState()
             val ui by vm.ui.collectAsState()
@@ -38,7 +40,7 @@ class MainActivity : ComponentActivity() {
                 if (ui.busy || ui.monitoring) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
-            CompositionLocalProvider(LocalSettings provides settings) { FlasherTheme { App(vm, initial, fresh) } }
+            CompositionLocalProvider(LocalSettings provides settings) { FlasherTheme { App(vm, initial, fresh, freeze) } }
         }
     }
 
@@ -49,12 +51,13 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun App(vm: MainViewModel, initial: String, fresh: Boolean) {
+private fun App(vm: MainViewModel, initial: String, fresh: Boolean, freeze: Float?) {
     val settings = LocalSettings.current
     var intro by rememberSaveable { mutableStateOf(fresh && settings.intro && !settings.reducedMotion) }
     var booted by rememberSaveable { mutableStateOf(false) }
     var screen by rememberSaveable { mutableStateOf(initial) }
     val wide = LocalConfiguration.current.screenWidthDp >= 700
+    val short = LocalConfiguration.current.screenHeightDp < 500
     BackHandler(screen != "home") { screen = "home" }
     Box(Modifier.fillMaxSize().background(Black)) {
         LivingBackground()
@@ -77,17 +80,18 @@ private fun App(vm: MainViewModel, initial: String, fresh: Boolean) {
                     .forEach { (id, label, glyph) ->
                         val active = screen == id
                         val pulse by loop(1800)
-                        Column(
-                            Modifier.weight(1f).neon(active, cut = 20).selectableMode(active, true) { screen = id }.padding(vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            val size = if (active && glyph == Glyph.CHIP) 24.dp + (3 * kotlin.math.abs(1 - 2 * pulse)).dp else 26.dp
+                        val tab = Modifier.weight(1f).neon(active, cut = if (short) 14 else 20)
+                            .selectableMode(active, true) { screen = id }.padding(vertical = if (short) 4.dp else 6.dp)
+                        val size = if (active && glyph == Glyph.CHIP) 24.dp + (3 * kotlin.math.abs(1 - 2 * pulse)).dp else 26.dp
+                        val icon: @Composable () -> Unit = {
                             Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { GlyphIcon(glyph, Accent, Modifier.size(size)) }
-                            Text(label, fontSize = 12.sp, color = if (active) Silver else Accent)
                         }
+                        val text: @Composable () -> Unit = { Text(label, fontSize = 12.sp, color = if (active) Silver else Accent) }
+                        if (short) Row(tab, Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { icon(); text() }
+                        else Column(tab, horizontalAlignment = Alignment.CenterHorizontally) { icon(); text() }
                     }
             }
         }
-        if (intro) Intro { intro = false }
+        if (intro) Intro(freeze) { intro = false }
     }
 }

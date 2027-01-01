@@ -12,6 +12,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -21,6 +22,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -36,16 +38,15 @@ import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** Metallic italic lettering. */
+/** Metallic italic lettering with a purple extrusion. */
 @Composable
 fun Title(text: String, colors: List<Color>, size: Int, modifier: Modifier = Modifier) {
-    Text(
-        text, modifier,
-        style = TextStyle(
-            brush = Brush.verticalGradient(colors), fontSize = size.sp, fontWeight = FontWeight.Black,
-            fontStyle = FontStyle.Italic, shadow = Shadow(Color(0xCC6A0DD1), Offset(0f, 4f), 14f),
-        ),
-    )
+    val style = TextStyle(fontSize = size.sp, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic)
+    Box(modifier) {
+        Text(text, Modifier.offset(2.dp, 2.dp).clearAndSetSemantics {}, color = Color(0xB34A0A9E), style = style)
+        Text(text, style = TextStyle(brush = Brush.verticalGradient(colors), fontSize = size.sp,
+            fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic))
+    }
 }
 
 /** Energy streams, holographic particles and circuit pulses behind every page. */
@@ -223,9 +224,11 @@ private fun DrawScope.arc(from: Offset, to: Offset, seed: Int, color: Color) {
 
 /** Startup sequence: darkness, energy, collision, logo assembly, title, ready. */
 @Composable
-fun Intro(onDone: () -> Unit) {
-    val p = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { p.animateTo(1f, tween(3600, easing = LinearEasing)); onDone() }
+fun Intro(freezeAt: Float?, onDone: () -> Unit) {
+    val p = remember { Animatable(freezeAt ?: 0f) }
+    LaunchedEffect(Unit) {
+        if (freezeAt == null) { p.animateTo(1f, tween(3600, easing = LinearEasing)); onDone() }
+    }
     val logo = ImageBitmap.imageResource(R.drawable.logo)
     fun phase(v: Float, a: Float, b: Float) = ((v - a) / (b - a)).coerceIn(0f, 1f)
     val v = p.value
@@ -250,7 +253,7 @@ fun Intro(onDone: () -> Unit) {
             if (flash > 0f) drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = flash), Magenta.copy(alpha = flash * .6f), Color.Transparent), c, size.width * .7f), size.width * .7f, c)
             val build = phase(v, .42f, .64f)
             if (build > 0f && v < .99f) {
-                val side = size.width * .42f
+                val side = minOf(size.width * .42f, size.height * .22f)
                 val origin = c - Offset(side / 2, side / 2 + 40.dp.toPx())
                 val n = 4
                 val r = Random(5)
@@ -265,18 +268,25 @@ fun Intro(onDone: () -> Unit) {
                     )
                 }
                 val eyes = phase(v, .64f, .72f)
-                if (eyes > 0f) for (fx in listOf(.40f, .60f)) {
-                    val e = origin + Offset(side * fx, side * .60f)
+                if (eyes > 0f) for (fx in listOf(.385f, .625f)) {
+                    val e = origin + Offset(side * fx, side * .59f)
                     drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = eyes), Magenta.copy(alpha = eyes * .7f), Color.Transparent), e, side * .13f), side * .13f, e, blendMode = BlendMode.Plus)
                 }
             }
         }
         val name = phase(v, .68f, .84f)
         if (name > 0f && v < .95f) Column(Modifier.align(Alignment.Center).padding(top = 140.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            // a band of light sweeps across the lettering as it appears
-            val sweep = listOf(Color(0xFF8F8AAE), Color.White, Color(0xFF8F8AAE))
-            Title("ESP8266", sweep, 44, Modifier.scale(1.25f - .25f * name))
-            Title("FLASHER", listOf(Magenta.copy(alpha = name), Color(0xFF6A0DD1).copy(alpha = name)), 46, Modifier.scale(.75f + .25f * name))
+            // the lettering is uncovered behind a moving bar of light
+            Column(
+                Modifier.drawWithContent {
+                    clipRect(right = size.width * name) { this@drawWithContent.drawContent() }
+                    if (name < 1f) drawRect(Color.White, Offset(size.width * name - 2.dp.toPx(), 0f), Size(3.dp.toPx(), size.height))
+                },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Title("ESP8266", listOf(Color.White, Color(0xFF8F8AAE), Color.White), 44)
+                Title("FLASHER", listOf(Magenta, Color(0xFF8A1BE8), Magenta), 46)
+            }
             if (v > .84f) Text("● System status: READY", color = Green, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
         }
         TextButton(onDone, Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(12.dp)) { Text("Skip ›", fontSize = 16.sp) }
